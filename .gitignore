@@ -12,3 +12,8 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Terraform: plugins and state (state lives in S3)
+.terraform/
+*.tfstate
+*.tfstate.*
