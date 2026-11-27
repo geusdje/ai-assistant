@@ -1,11 +1,13 @@
 import os
-import uuid
 from typing import Annotated
 
 from fastapi import FastAPI
 from pydantic import BaseModel, StringConstraints
 
+from app.chat_service import ChatService, SessionMemory
+
 app = FastAPI(title="ai-assistant")
+service = ChatService(SessionMemory())
 
 
 class ChatRequest(BaseModel):
@@ -36,6 +38,9 @@ def health():
 
 @app.post("/chat")
 async def chat(req: ChatRequest) -> ChatResponse:
-    # Placeholder until retrieval + LLM exist: echo the question back
-    session_id = req.session_id or uuid.uuid4().hex
-    return ChatResponse(answer=f"You asked: {req.question}", sources=[], session_id=session_id)
+    result = await service.ask(req.question, req.session_id)
+    return ChatResponse(
+        answer=result.answer,
+        sources=[Source(source=c.source, score=c.score) for c in result.sources],
+        session_id=result.session_id,
+    )
