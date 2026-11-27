@@ -9,6 +9,13 @@ python -m pytest -q
 uvicorn app.main:app --reload
 ```
 
+Chat with the server from another terminal:
+
+```bash
+python client.py                    # default http://localhost:8000
+python client.py http://<server>    # any other address
+```
+
 ## CI/CD (AWS CodePipeline, us-east-2)
 
 Every push to `main` runs the `ai-assistant-pipeline` pipeline:
