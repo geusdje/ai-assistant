@@ -9,12 +9,25 @@ python -m pytest -q
 uvicorn app.main:app --reload
 ```
 
-Chat with the server from another terminal:
+Chat with the server from another terminal (`client/` is a CLI test shell until the web client exists):
 
 ```bash
-python client.py                    # default http://localhost:8000
-python client.py http://<server>    # any other address
+python client/main.py                    # default http://localhost:8000
+python client/main.py http://<server>    # any other address
 ```
+
+## LLM: third-party API or our own vLLM
+
+The provider is chosen by configuration only (copy `.env.example` to `.env`):
+
+| Setting        | Third-party API            | Own vLLM machine                    |
+|----------------|----------------------------|-------------------------------------|
+| `LLM_PROVIDER` | `openai`                   | `vllm`                              |
+| `LLM_BASE_URL` | –                          | `http://<vllm private IP>:8000/v1`  |
+| `LLM_MODEL`    | OpenAI model name          | model vLLM serves                   |
+| `LLM_API_KEY`  | OpenAI key                 | the machine's `VLLM_API_KEY`        |
+
+The vLLM server runs on its own GPU machine; `llm/start-vllm.sh` starts it there.
 
 ## CI/CD (AWS CodePipeline, us-east-2)
 

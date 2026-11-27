@@ -1,10 +1,15 @@
 """Chat orchestration: session memory -> retrieval -> LLM.
 
-Retrieval and the LLM call are placeholders until pgvector and OpenAI are wired in.
+Retrieval is a placeholder until pgvector is wired in.
 """
 import uuid
 from collections import deque
 from dataclasses import dataclass
+
+from langchain_core.messages import AIMessage, HumanMessage
+
+from app.config import Settings
+from app.llm import PROMPT, build_llm
 
 NO_CONTEXT_ANSWER = "I couldn't find anything relevant in the documents."
 
@@ -45,8 +50,16 @@ class SessionMemory:
 
 
 class ChatService:
-    def __init__(self, memory: SessionMemory):
+    def __init__(self, memory: SessionMemory, settings: Settings):
         self.memory = memory
+        self.settings = settings
+        self._llm = None  # built on first use, so the app runs before LLM settings exist
+
+    @property
+    def llm(self):
+        if self._llm is None:
+            self._llm = build_llm(self.settings)
+        return self._llm
 
     async def ask(self, question: str, session_id: str | None) -> ChatResult:
         session_id = session_id or uuid.uuid4().hex
@@ -67,5 +80,11 @@ class ChatService:
         return []
 
     async def generate(self, question: str, chunks: list[Chunk], history: list[Turn]) -> str:
-        # Placeholder until the LLM call exists
-        return f"(placeholder) {len(chunks)} chunks, {len(history)} earlier turns: {question}"
+        context = "\n\n".join(f"[{i}] ({c.source}) {c.text}" for i, c in enumerate(chunks, 1))
+        past = []
+        for turn in history:
+            past += [HumanMessage(turn.question), AIMessage(turn.answer)]
+
+        messages = PROMPT.format_messages(context=context, history=past, question=question)
+        reply = await self.llm.ainvoke(messages)
+        return reply.content

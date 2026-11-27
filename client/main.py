@@ -1,6 +1,6 @@
-"""Command-line client for the ai-assistant server.
+"""Command-line client for the ai-assistant server (a test shell until the web client exists).
 
-Usage: python client.py [server_url]   (default: http://localhost:8000)
+Usage: python client/main.py [server_url]   (default: http://localhost:8000)
 """
 import sys
 

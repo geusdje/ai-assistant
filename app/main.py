@@ -5,9 +5,10 @@ from fastapi import FastAPI
 from pydantic import BaseModel, StringConstraints
 
 from app.chat_service import ChatService, SessionMemory
+from app.config import settings
 
 app = FastAPI(title="ai-assistant")
-service = ChatService(SessionMemory())
+service = ChatService(SessionMemory(), settings)
 
 
 class ChatRequest(BaseModel):
