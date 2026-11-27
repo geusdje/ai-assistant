@@ -13,15 +13,20 @@ terraform {
 
   # State is kept in S3 (bucket created once by hand); the lock file stops two runs at once
   backend "s3" {
-    bucket       = "ai-assistant-tfstate-665651551684"
-    key          = "ai-assistant.tfstate"
-    region       = "us-east-2"
-    use_lockfile = true
+    bucket                   = "ai-assistant-tfstate-665651551684"
+    key                      = "ai-assistant.tfstate"
+    region                   = "us-east-2"
+    use_lockfile             = true
+    shared_credentials_files = ["../.secrets/aws-credentials"]
+    profile                  = "ai-assistant"
   }
 }
 
+# Credentials come from the git-ignored .secrets folder (run terraform from this infra folder)
 provider "aws" {
-  region = "us-east-2"
+  region                   = "us-east-2"
+  shared_credentials_files = ["../.secrets/aws-credentials"]
+  profile                  = "ai-assistant"
 }
 
 # ---------- 0. System image: latest Amazon Linux 2023 ----------
