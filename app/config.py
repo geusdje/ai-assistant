@@ -14,5 +14,11 @@ class Settings(BaseSettings):
     llm_model: str | None = None     # OpenAI model name, or the model vLLM serves
     llm_api_key: str | None = None   # required for openai; vllm only if started with --api-key
 
+    # Embedding: our TEI machine serving bge-m3 (see embedding/start-embedding.sh)
+    embedding_base_url: str | None = None  # e.g. http://localhost:8002/v1
+    embedding_api_key: str | None = None   # only if TEI was started with an API key
+    embedding_model: str = "BAAI/bge-m3"   # fixed: must match the model the ingestion job used
+    embedding_dim: int = 1024
+
 
 settings = Settings()

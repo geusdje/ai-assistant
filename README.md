@@ -16,6 +16,21 @@ python client/main.py                    # default http://localhost:8000
 python client/main.py http://<server>    # any other address
 ```
 
+## Services
+
+Each service has its own folder and is designed to run on its own machine
+(all of them can also run on one PC for local testing):
+
+| Folder       | Service                                 | Machine                    | Local port |
+|--------------|-----------------------------------------|----------------------------|------------|
+| `app/`       | API server (FastAPI)                    | Auto Scaling Group         | 8000       |
+| `llm/`       | vLLM, OpenAI-compatible chat API        | GPU box, can be shut down  | 8001       |
+| `embedding/` | TEI serving bge-m3, `/v1/embeddings`    | small CPU box, always on   | 8002       |
+| `client/`    | CLI test shell (web client later)       | your PC                    | –          |
+
+Start the backing services with `bash llm/start-vllm.sh` and `bash embedding/start-embedding.sh`
+(Docker required; vLLM also needs an NVIDIA GPU).
+
 ## LLM: third-party API or our own vLLM
 
 The provider is chosen by configuration only (copy `.env.example` to `.env`):
@@ -23,11 +38,14 @@ The provider is chosen by configuration only (copy `.env.example` to `.env`):
 | Setting        | Third-party API            | Own vLLM machine                    |
 |----------------|----------------------------|-------------------------------------|
 | `LLM_PROVIDER` | `openai`                   | `vllm`                              |
-| `LLM_BASE_URL` | –                          | `http://<vllm private IP>:8000/v1`  |
+| `LLM_BASE_URL` | –                          | `http://<vllm host>:8001/v1`        |
 | `LLM_MODEL`    | OpenAI model name          | model vLLM serves                   |
 | `LLM_API_KEY`  | OpenAI key                 | the machine's `VLLM_API_KEY`        |
 
-The vLLM server runs on its own GPU machine; `llm/start-vllm.sh` starts it there.
+## Embedding
+
+The embedding model is fixed to `BAAI/bge-m3` (1024 dimensions): the ingestion job and the API
+must use the same model, so only its address is configurable (`EMBEDDING_BASE_URL`).
 
 ## CI/CD (AWS CodePipeline, us-east-2)
 
