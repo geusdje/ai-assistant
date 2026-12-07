@@ -25,11 +25,12 @@ Each service has its own folder and is designed to run on its own machine
 |--------------|-----------------------------------------|----------------------------|------------|
 | `app/`       | API server (FastAPI)                    | Auto Scaling Group         | 8000       |
 | `llm/`       | vLLM, OpenAI-compatible chat API        | GPU box, can be shut down  | 8001       |
-| `embedding/` | TEI serving bge-m3, `/v1/embeddings`    | small CPU box, always on   | 8002       |
+| `embedding/` | TEI serving bge-m3, `/v1/embeddings` (only with `EMBEDDING_MODE=remote`) | small CPU box, always on | 8002 |
+| `db/`        | PostgreSQL + pgvector, `chunks` table   | its own box or RDS (later) | 5432       |
 | `client/`    | CLI test shell (web client later)       | your PC                    | –          |
 
-Start the backing services with `bash llm/start-vllm.sh` and `bash embedding/start-embedding.sh`
-(Docker required; vLLM also needs an NVIDIA GPU).
+Start the backing services with `bash db/start-db.sh`, `bash llm/start-vllm.sh` and, for remote
+embedding, `bash embedding/start-embedding.sh` (Docker required; vLLM also needs an NVIDIA GPU).
 
 ## LLM: third-party API or our own vLLM
 
@@ -42,10 +43,16 @@ The provider is chosen by configuration only (copy `.env.example` to `.env`):
 | `LLM_MODEL`    | OpenAI model name          | model vLLM serves                   |
 | `LLM_API_KEY`  | OpenAI key                 | the machine's `VLLM_API_KEY`        |
 
-## Embedding
+## Retrieval (RAG)
 
-The embedding model is fixed to `BAAI/bge-m3` (1024 dimensions): the ingestion job and the API
-must use the same model, so only its address is configurable (`EMBEDDING_BASE_URL`).
+For each question the server embeds it with `BAAI/bge-m3` (1024 dimensions), finds the
+`RETRIEVAL_TOP_K` most similar chunks in pgvector, and drops those below `RETRIEVAL_MIN_SCORE`.
+If nothing is left it answers "nothing found" without calling the LLM.
+
+- `EMBEDDING_MODE=local` (default) runs bge-m3 inside the server; `remote` calls the TEI service.
+- The model itself is fixed: the ingestion job (separate repo) must use the same one.
+- `db/schema.sql` is the table contract with the ingestion job, which writes the rows;
+  this server only reads them. With `DATABASE_URL` empty, retrieval is skipped.
 
 ## CI/CD (AWS CodePipeline, us-east-2)
 

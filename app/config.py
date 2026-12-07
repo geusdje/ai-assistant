@@ -14,11 +14,17 @@ class Settings(BaseSettings):
     llm_model: str | None = None     # OpenAI model name, or the model vLLM serves
     llm_api_key: str | None = None   # required for openai; vllm only if started with --api-key
 
-    # Embedding: our TEI machine serving bge-m3 (see embedding/start-embedding.sh)
-    embedding_base_url: str | None = None  # e.g. http://localhost:8002/v1
-    embedding_api_key: str | None = None   # only if TEI was started with an API key
+    # Embedding: "local" = load bge-m3 inside this server, "remote" = call a TEI service
+    embedding_mode: Literal["local", "remote"] = "local"
+    embedding_base_url: str | None = None  # remote only, e.g. http://localhost:8002/v1
+    embedding_api_key: str | None = None   # remote only, if TEI was started with an API key
     embedding_model: str = "BAAI/bge-m3"   # fixed: must match the model the ingestion job used
     embedding_dim: int = 1024
+
+    # Vector store: PostgreSQL + pgvector (see db/). Retrieval is skipped while this is empty.
+    database_url: str | None = None        # e.g. postgresql://app:app@localhost:5432/ai_assistant
+    retrieval_top_k: int = 5
+    retrieval_min_score: float = 0.5       # cosine similarity; chunks below this are dropped
 
 
 settings = Settings()

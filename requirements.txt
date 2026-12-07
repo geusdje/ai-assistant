@@ -1,4 +1,10 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
 fastapi==0.115.6
 uvicorn==0.34.0
 pydantic-settings==2.16.3
 langchain-openai==1.8.5
+httpx==0.28.1
+asyncpg==0.32.0
+pgvector==0.5.1
+torch==2.15.0+cpu  # CPU-only build, much smaller than the default CUDA one
+sentence-transformers==6.3.0

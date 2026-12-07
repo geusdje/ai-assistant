@@ -1,7 +1,4 @@
-"""Chat orchestration: session memory -> retrieval -> LLM.
-
-Retrieval is a placeholder until pgvector is wired in.
-"""
+"""Chat orchestration: session memory -> retrieval (embedding + pgvector) -> LLM."""
 import uuid
 from collections import deque
 from dataclasses import dataclass
@@ -9,7 +6,9 @@ from dataclasses import dataclass
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.config import Settings
+from app.embedding import build_embedder
 from app.llm import PROMPT, build_llm
+from app.vector_store import VectorStore
 
 NO_CONTEXT_ANSWER = "I couldn't find anything relevant in the documents."
 
@@ -54,6 +53,8 @@ class ChatService:
         self.memory = memory
         self.settings = settings
         self._llm = None  # built on first use, so the app runs before LLM settings exist
+        self.embedder = build_embedder(settings)  # cheap: a local model only loads on first use
+        self.store = VectorStore(settings.database_url) if settings.database_url else None
 
     @property
     def llm(self):
@@ -76,8 +77,16 @@ class ChatService:
         return ChatResult(answer, chunks, session_id)
 
     async def retrieve(self, question: str) -> list[Chunk]:
-        # Placeholder until embeddings + pgvector exist
-        return []
+        if self.store is None:
+            return []  # no database configured yet: same as "nothing found"
+
+        [vector] = await self.embedder.embed([question])
+        if len(vector) != self.settings.embedding_dim:
+            raise ValueError(f"Embedding has {len(vector)} dimensions, the table expects {self.settings.embedding_dim}")
+
+        rows = await self.store.search(vector, self.settings.retrieval_top_k)
+        return [Chunk(text, source, score) for text, source, score in rows
+                if score >= self.settings.retrieval_min_score]
 
     async def generate(self, question: str, chunks: list[Chunk], history: list[Turn]) -> str:
         context = "\n\n".join(f"[{i}] ({c.source}) {c.text}" for i, c in enumerate(chunks, 1))
