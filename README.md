@@ -58,7 +58,8 @@ Every push to `main` runs the `ai-assistant-pipeline` pipeline:
 3. **Deploy** – CodeDeploy runs `appspec.yml` on the Auto Scaling Group, one instance at a time:
    `scripts/stop.sh` → `scripts/start.sh` (pull and run the image) → `scripts/validate.sh`
    (health check; a failure rolls the deployment back). Once every instance is done, CodeBuild
-   calls `/health` from outside through the load balancer, the same path a user takes.
+   runs `tests/smoke` against the site from outside through the load balancer, the same path a
+   user takes (run it yourself with `WEBSITE_URL=http://<address> python -m pytest -q tests/smoke`).
 
 The site is served at the load balancer's address (`website_url` output), not an instance IP.
 

@@ -466,21 +466,26 @@ resource "aws_codebuild_project" "app" {
   }
 }
 
-# After every instance is deployed: call /health from outside through the load balancer,
-# the same path a user takes (load balancer -> firewall -> instance -> container)
+# After every instance is deployed: run tests/smoke against the site from outside, through the
+# load balancer, the same path a user takes (load balancer -> firewall -> instance -> container)
 resource "aws_codebuild_project" "check" {
   name          = "ai-assistant-check"
   service_role  = aws_iam_role.codebuild.arn
-  build_timeout = 5
+  build_timeout = 10
 
   source {
     type      = "CODEPIPELINE"
     buildspec = <<-EOT
       version: 0.2
       phases:
+        install:
+          runtime-versions:
+            python: 3.12
+          commands:
+            - pip install -q -r requirements-dev.txt
         build:
           commands:
-            - curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "$WEBSITE_URL/health"
+            - python -m pytest -q tests/smoke
     EOT
   }
 
@@ -565,7 +570,7 @@ resource "aws_codepipeline" "app" {
       provider        = "CodeBuild"
       version         = "1"
       run_order       = 2
-      input_artifacts = ["Source"] # CodeBuild actions need an input; this one doesn't use it
+      input_artifacts = ["Source"] # the repo, for tests/smoke
       configuration   = { ProjectName = aws_codebuild_project.check.name }
     }
   }
