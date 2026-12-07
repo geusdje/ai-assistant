@@ -1,4 +1,4 @@
-# CodeBuild: run tests, build the Docker image, push it to ECR,
+# CodeBuild: run the tests inside the image environment, build the Docker image, push it to ECR,
 # then hand appspec.yml + scripts to CodeDeploy.
 version: 0.2
 
@@ -8,15 +8,8 @@ env:
     ECR_REPO: ai-assistant
 
 phases:
-  install:
-    runtime-versions:
-      python: 3.12
-    commands:
-      - pip install -r requirements-dev.txt
-
   pre_build:
     commands:
-      - python -m pytest -q
       - ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
       - REGISTRY=$ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
       - TAG=${CODEBUILD_RESOLVED_SOURCE_VERSION:0:7}
@@ -25,6 +18,8 @@ phases:
 
   build:
     commands:
+      # Run the tests in the same environment as the production image (Dockerfile "test" stage)
+      - docker build --target test .
       - docker build --build-arg APP_VERSION=$TAG -t $IMAGE .
       - docker push $IMAGE
       # Tell the deploy scripts which image to run

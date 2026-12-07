@@ -6,6 +6,7 @@ source "$(dirname "$0")/../image.env"  # IMAGE and REGION, written by CodeBuild
 REGISTRY="${IMAGE%%/*}"                 # part before the first "/"
 
 # Log in to ECR with the instance role, then pull the image
+# (Docker only accepts user/password: the user is always "AWS", the password a 12-hour token)
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY"
 docker pull "$IMAGE"
 
