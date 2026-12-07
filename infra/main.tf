@@ -286,7 +286,7 @@ resource "aws_iam_role_policy" "pipeline" {
       {
         Effect   = "Allow"
         Action   = ["codebuild:StartBuild", "codebuild:BatchGetBuilds"]
-        Resource = aws_codebuild_project.app.arn
+        Resource = [aws_codebuild_project.app.arn, aws_codebuild_project.check.arn]
       },
       {
         Effect = "Allow"
@@ -439,7 +439,7 @@ resource "aws_codedeploy_deployment_group" "app" {
   depends_on = [aws_iam_role_policy_attachment.codedeploy]
 }
 
-# ---------- 8. Pipeline: GitHub -> CodeBuild -> CodeDeploy ----------
+# ---------- 8. Pipeline: GitHub -> CodeBuild -> CodeDeploy -> health check from outside ----------
 resource "aws_codestarconnections_connection" "github" {
   name          = "ai-assistant-github" # starts PENDING: approve it once in the console
   provider_type = "GitHub"
@@ -463,6 +463,40 @@ resource "aws_codebuild_project" "app" {
     compute_type    = "BUILD_GENERAL1_SMALL"
     image           = "aws/codebuild/standard:7.0"
     privileged_mode = true # needed for docker build
+  }
+}
+
+# After every instance is deployed: call /health from outside through the load balancer,
+# the same path a user takes (load balancer -> firewall -> instance -> container)
+resource "aws_codebuild_project" "check" {
+  name          = "ai-assistant-check"
+  service_role  = aws_iam_role.codebuild.arn
+  build_timeout = 5
+
+  source {
+    type      = "CODEPIPELINE"
+    buildspec = <<-EOT
+      version: 0.2
+      phases:
+        build:
+          commands:
+            - curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "$WEBSITE_URL/health"
+    EOT
+  }
+
+  artifacts {
+    type = "CODEPIPELINE"
+  }
+
+  environment {
+    type         = "LINUX_CONTAINER"
+    compute_type = "BUILD_GENERAL1_SMALL"
+    image        = "aws/codebuild/standard:7.0"
+
+    environment_variable {
+      name  = "WEBSITE_URL"
+      value = "http://${aws_lb.app.dns_name}"
+    }
   }
 }
 
@@ -521,6 +555,18 @@ resource "aws_codepipeline" "app" {
         ApplicationName     = aws_codedeploy_app.app.name
         DeploymentGroupName = aws_codedeploy_deployment_group.app.deployment_group_name
       }
+    }
+
+    # run_order 2: starts only after every instance has been deployed
+    action {
+      name            = "HealthCheckFromOutside"
+      category        = "Test"
+      owner           = "AWS"
+      provider        = "CodeBuild"
+      version         = "1"
+      run_order       = 2
+      input_artifacts = ["Source"] # CodeBuild actions need an input; this one doesn't use it
+      configuration   = { ProjectName = aws_codebuild_project.check.name }
     }
   }
 }

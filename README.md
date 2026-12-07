@@ -57,7 +57,8 @@ Every push to `main` runs the `ai-assistant-pipeline` pipeline:
    as `ai-assistant:<commit>`.
 3. **Deploy** – CodeDeploy runs `appspec.yml` on the Auto Scaling Group, one instance at a time:
    `scripts/stop.sh` → `scripts/start.sh` (pull and run the image) → `scripts/validate.sh`
-   (health check; a failure rolls the deployment back).
+   (health check; a failure rolls the deployment back). Once every instance is done, CodeBuild
+   calls `/health` from outside through the load balancer, the same path a user takes.
 
 The site is served at the load balancer's address (`website_url` output), not an instance IP.
 
