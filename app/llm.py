@@ -12,11 +12,9 @@ Cite the sources you used like [1] or [2]. Answer in the same language as the qu
 Context:
 {context}"""
 
-# Used when no document matched: general answers only, never guessed company facts
+# Used when no document matched
 GENERAL_RULES = """No company documents matched this question, so answer without them.
-You may answer general-knowledge questions, small talk, and follow-ups on the conversation so far.
-Do not guess company-specific facts such as policies, numbers, names or procedures:
-say they were not found in the documents. Answer in the same language as the question."""
+Answer in the same language as the question."""
 
 PROMPT = ChatPromptTemplate.from_messages([
     ("system", SYSTEM_RULES),
