@@ -35,6 +35,8 @@ def main():
 
             data = resp.json()
             session_id = data["session_id"]
+            if not data["grounded"]:
+                print("(No matching documents - general answer)")
             print(data["answer"])
             for i, src in enumerate(data["sources"], 1):
                 print(f"  [{i}] {src['source']} (score {src['score']:.2f})")

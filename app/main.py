@@ -25,6 +25,7 @@ class ChatResponse(BaseModel):
     answer: str
     sources: list[Source]
     session_id: str
+    grounded: bool  # False: no document matched, so this is a general answer
 
 
 @app.get("/")
@@ -44,4 +45,5 @@ async def chat(req: ChatRequest) -> ChatResponse:
         answer=result.answer,
         sources=[Source(source=c.source, score=c.score) for c in result.sources],
         session_id=result.session_id,
+        grounded=result.grounded,
     )

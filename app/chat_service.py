@@ -7,10 +7,8 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from app.config import Settings
 from app.embedding import build_embedder
-from app.llm import PROMPT, build_llm
+from app.llm import GENERAL_PROMPT, PROMPT, build_llm
 from app.vector_store import VectorStore
-
-NO_CONTEXT_ANSWER = "I couldn't find anything relevant in the documents."
 
 
 @dataclass
@@ -31,6 +29,7 @@ class ChatResult:
     answer: str
     sources: list[Chunk]
     session_id: str
+    grounded: bool  # True if the answer is based on retrieved documents
 
 
 class SessionMemory:
@@ -66,15 +65,12 @@ class ChatService:
         session_id = session_id or uuid.uuid4().hex
         history = self.memory.history(session_id)
 
+        # No relevant documents still gets an answer, from the general prompt, marked not grounded
         chunks = await self.retrieve(question)
-        if chunks:
-            answer = await self.generate(question, chunks, history)
-        else:
-            # Nothing relevant found: answer directly instead of calling the LLM
-            answer = NO_CONTEXT_ANSWER
+        answer = await self.generate(question, chunks, history)
 
         self.memory.add(session_id, question, answer)
-        return ChatResult(answer, chunks, session_id)
+        return ChatResult(answer, chunks, session_id, grounded=bool(chunks))
 
     async def retrieve(self, question: str) -> list[Chunk]:
         if self.store is None:
@@ -89,11 +85,14 @@ class ChatService:
                 if score >= self.settings.retrieval_min_score]
 
     async def generate(self, question: str, chunks: list[Chunk], history: list[Turn]) -> str:
-        context = "\n\n".join(f"[{i}] ({c.source}) {c.text}" for i, c in enumerate(chunks, 1))
         past = []
         for turn in history:
             past += [HumanMessage(turn.question), AIMessage(turn.answer)]
 
-        messages = PROMPT.format_messages(context=context, history=past, question=question)
+        if chunks:
+            context = "\n\n".join(f"[{i}] ({c.source}) {c.text}" for i, c in enumerate(chunks, 1))
+            messages = PROMPT.format_messages(context=context, history=past, question=question)
+        else:
+            messages = GENERAL_PROMPT.format_messages(history=past, question=question)
         reply = await self.llm.ainvoke(messages)
         return reply.content

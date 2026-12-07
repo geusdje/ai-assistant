@@ -47,7 +47,8 @@ The provider is chosen by configuration only (copy `.env.example` to `.env`):
 
 For each question the server embeds it with `BAAI/bge-m3` (1024 dimensions), finds the
 `RETRIEVAL_TOP_K` most similar chunks in pgvector, and drops those below `RETRIEVAL_MIN_SCORE`.
-If nothing is left it answers "nothing found" without calling the LLM.
+If nothing is left, the LLM still answers, but with a general prompt (general knowledge, small talk
+and follow-ups only, no guessed company facts) and the response has `"grounded": false`.
 
 - `EMBEDDING_MODE=local` (default) runs bge-m3 inside the server; `remote` calls the TEI service.
 - The model itself is fixed: the ingestion job (separate repo) must use the same one.

@@ -1,9 +1,10 @@
-"""LLM client and prompt. OpenAI and vLLM share the same OpenAI-compatible API."""
+"""LLM client and prompts. OpenAI and vLLM share the same OpenAI-compatible API."""
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_openai import ChatOpenAI
 
 from app.config import Settings
 
+# Used when retrieval found relevant documents
 SYSTEM_RULES = """You answer questions using only the numbered context below.
 If the context does not contain the answer, say you don't know.
 Cite the sources you used like [1] or [2]. Answer in the same language as the question.
@@ -11,8 +12,20 @@ Cite the sources you used like [1] or [2]. Answer in the same language as the qu
 Context:
 {context}"""
 
+# Used when no document matched: general answers only, never guessed company facts
+GENERAL_RULES = """No company documents matched this question, so answer without them.
+You may answer general-knowledge questions, small talk, and follow-ups on the conversation so far.
+Do not guess company-specific facts such as policies, numbers, names or procedures:
+say they were not found in the documents. Answer in the same language as the question."""
+
 PROMPT = ChatPromptTemplate.from_messages([
     ("system", SYSTEM_RULES),
+    MessagesPlaceholder("history"),
+    ("human", "{question}"),
+])
+
+GENERAL_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", GENERAL_RULES),
     MessagesPlaceholder("history"),
     ("human", "{question}"),
 ])
