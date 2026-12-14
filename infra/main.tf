@@ -440,6 +440,8 @@ resource "aws_codedeploy_deployment_group" "app" {
 }
 
 # ---------- 8. Pipeline: GitHub -> CodeBuild -> CodeDeploy -> health check from outside ----------
+# A bad version: failing tests stop it in Build, so nothing is deployed;
+# a failed deploy (validate.sh or load balancer health) is rolled back by CodeDeploy (section 7)
 resource "aws_codestarconnections_connection" "github" {
   name          = "ai-assistant-github" # starts PENDING: approve it once in the console
   provider_type = "GitHub"
@@ -563,6 +565,8 @@ resource "aws_codepipeline" "app" {
     }
 
     # run_order 2: starts only after every instance has been deployed
+    # If it fails the pipeline just turns red: CodeDeploy already succeeded, so nothing rolls back.
+    # Roll back by hand (Deploy stage > Start rollback), or add on_failure { result = "ROLLBACK" } to this stage
     action {
       name            = "HealthCheckFromOutside"
       category        = "Test"
