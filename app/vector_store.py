@@ -1,6 +1,6 @@
 """Reads document chunks from PostgreSQL + pgvector.
 
-The ingestion job (separate repo) writes the rows; the table is defined in db/schema.sql.
+The ingestion repo (ai-assistant-ingest) writes the rows; the table is defined in its schema.sql.
 """
 import asyncio
 

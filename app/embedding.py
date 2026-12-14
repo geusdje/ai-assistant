@@ -11,8 +11,9 @@ from app.config import Settings
 class LocalEmbedder:
     """Loads the model into this process on first use (needs ~2-3 GB of RAM)."""
 
-    def __init__(self, model_name: str):
+    def __init__(self, model_name: str, revision: str):
         self.model_name = model_name
+        self.revision = revision
         self._model = None
         self._lock = threading.Lock()
 
@@ -20,7 +21,7 @@ class LocalEmbedder:
         with self._lock:
             if self._model is None:
                 from sentence_transformers import SentenceTransformer  # heavy import, only when used
-                self._model = SentenceTransformer(self.model_name)
+                self._model = SentenceTransformer(self.model_name, revision=self.revision)
         return self._model.encode(texts, normalize_embeddings=True).tolist()
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
@@ -47,4 +48,4 @@ def build_embedder(settings: Settings) -> LocalEmbedder | RemoteEmbedder:
         if not settings.embedding_base_url:
             raise ValueError("EMBEDDING_MODE=remote needs EMBEDDING_BASE_URL, e.g. http://<host>:8002/v1")
         return RemoteEmbedder(settings.embedding_base_url, settings.embedding_model, settings.embedding_api_key)
-    return LocalEmbedder(settings.embedding_model)
+    return LocalEmbedder(settings.embedding_model, settings.embedding_revision)

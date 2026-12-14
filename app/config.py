@@ -18,10 +18,12 @@ class Settings(BaseSettings):
     embedding_mode: Literal["local", "remote"] = "local"
     embedding_base_url: str | None = None  # remote only, e.g. http://localhost:8002/v1
     embedding_api_key: str | None = None   # remote only, if TEI was started with an API key
-    embedding_model: str = "BAAI/bge-m3"   # fixed: must match the model the ingestion job used
+    # Fixed: model, version and size must match the ingestion repo (ai-assistant-ingest, ingest.py)
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_revision: str = "5617a9f61b028005a4858fdac845db406aefb181"  # pinned model version
     embedding_dim: int = 1024
 
-    # Vector store: PostgreSQL + pgvector (see db/). Retrieval is skipped while this is empty.
+    # Vector store: PostgreSQL + pgvector, table owned by the ingestion repo. Skipped while empty.
     database_url: str | None = None        # e.g. postgresql://app:app@localhost:5432/ai_assistant
     retrieval_top_k: int = 5
     retrieval_min_score: float = 0.5       # cosine similarity; chunks below this are dropped

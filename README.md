@@ -26,10 +26,10 @@ Each service has its own folder and is designed to run on its own machine
 | `app/`       | API server (FastAPI)                    | Auto Scaling Group         | 8000       |
 | `llm/`       | vLLM, OpenAI-compatible chat API        | GPU box, can be shut down  | 8001       |
 | `embedding/` | TEI serving bge-m3, `/v1/embeddings` (only with `EMBEDDING_MODE=remote`) | small CPU box, always on | 8002 |
-| `db/`        | PostgreSQL + pgvector, `chunks` table   | its own box or RDS (later) | 5432       |
 | `client/`    | CLI test shell (web client later)       | your PC                    | –          |
 
-Start the backing services with `bash db/start-db.sh`, `bash llm/start-vllm.sh` and, for remote
+The database (PostgreSQL + pgvector, port 5432) belongs to the ingestion repo, `ai-assistant-ingest`:
+start it there with `bash start-db.sh`. Start the rest with `bash llm/start-vllm.sh` and, for remote
 embedding, `bash embedding/start-embedding.sh` (Docker required; vLLM also needs an NVIDIA GPU).
 
 ## LLM: third-party API or our own vLLM
@@ -51,8 +51,9 @@ If nothing is left, the LLM still answers, told that no company documents matche
 response has `"grounded": false`.
 
 - `EMBEDDING_MODE=local` (default) runs bge-m3 inside the server; `remote` calls the TEI service.
-- The model itself is fixed: the ingestion job (separate repo) must use the same one.
-- `db/schema.sql` is the table contract with the ingestion job, which writes the rows;
+- The model is fixed and pinned to one version (`EMBEDDING_REVISION`); the ingestion repo pins
+  the same model, version and library versions, so questions and documents get matching vectors.
+- The `chunks` table is defined by `schema.sql` in the ingestion repo, which writes the rows;
   this server only reads them. With `DATABASE_URL` empty, retrieval is skipped.
 
 ## CI/CD (AWS CodePipeline, us-east-2)
