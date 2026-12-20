@@ -73,12 +73,21 @@ Every push to `main` runs the `ai-assistant-pipeline` pipeline:
 
 The site is served at the load balancer's address (`website_url` output), not an instance IP.
 
-## Infrastructure (`infra/main.tf`)
+## Infrastructure (`infra/`)
 
-All AWS resources are defined in one Terraform file: VPC, load balancer, launch template,
-Auto Scaling Group (1–2 c7i-flex.large instances, scales on 70% average CPU), RDS PostgreSQL 17
-(pgvector, private subnets, reachable only from the instances), the app settings in SSM Parameter
-Store (`/ai-assistant/*`), ECR, CodeDeploy, CodeBuild, CodePipeline and the IAM roles they use.
+All AWS resources are defined with Terraform. It reads every `.tf` file in the folder as one
+configuration; the files only group what usually changes together:
+
+| File           | What's in it                                                                 |
+|----------------|------------------------------------------------------------------------------|
+| `providers.tf` | Terraform version, state backend, AWS credentials                            |
+| `network.tf`   | VPC, two public and two private subnets, all firewalls (security groups)     |
+| `servers.tf`   | load balancer, launch template, Auto Scaling Group (1–2 c7i-flex.large, scales on 70% CPU), the instances' IAM role |
+| `database.tf`  | RDS PostgreSQL 17 with pgvector, private subnets, reachable only from the instances |
+| `settings.tf`  | app settings in SSM Parameter Store (`/ai-assistant/*`): database URL, LLM provider and model |
+| `pipeline.tf`  | ECR, CodeBuild, CodeDeploy, CodePipeline and their IAM roles                 |
+| `outputs.tf`   | site address, database address, GitHub connection                            |
+
 State is stored in the S3 bucket `ai-assistant-tfstate-665651551684` (created once by hand).
 
 ```bash
