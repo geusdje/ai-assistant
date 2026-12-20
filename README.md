@@ -76,9 +76,10 @@ The site is served at the load balancer's address (`website_url` output), not an
 ## Infrastructure (`infra/main.tf`)
 
 All AWS resources are defined in one Terraform file: VPC, load balancer, launch template,
-Auto Scaling Group (1–4 instances, scales on 70% average CPU), ECR, CodeDeploy, CodeBuild,
-CodePipeline and the IAM roles they use. State is stored in the S3 bucket
-`ai-assistant-tfstate-665651551684` (created once by hand).
+Auto Scaling Group (1–2 c7i-flex.large instances, scales on 70% average CPU), RDS PostgreSQL 17
+(pgvector, private subnets, reachable only from the instances), the app settings in SSM Parameter
+Store (`/ai-assistant/*`), ECR, CodeDeploy, CodeBuild, CodePipeline and the IAM roles they use.
+State is stored in the S3 bucket `ai-assistant-tfstate-665651551684` (created once by hand).
 
 ```bash
 cd infra
@@ -90,4 +91,8 @@ terraform destroy   # delete everything
 
 After the first apply, approve the GitHub connection once
 (Developer Tools → Settings → Connections → `ai-assistant-github` → Update pending connection),
-then click **Release change** on the pipeline.
+then click **Release change** on the pipeline. From then on every push to `main` deploys.
+
+The LLM key is the one setting Terraform doesn't create (so it never enters the state and survives a
+destroy): create it once in Systems Manager → Parameter Store as `/ai-assistant/LLM_API_KEY`,
+type **SecureString**. The database starts empty: run the ingestion repo to create the table and fill it.

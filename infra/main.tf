@@ -1,5 +1,6 @@
 # ai-assistant on AWS: CodePipeline -> CodeBuild -> CodeDeploy to an auto scaling
-# EC2 group behind a load balancer. Run from this folder: terraform init / plan / apply / destroy
+# EC2 group behind a load balancer, reading a PostgreSQL + pgvector database (RDS).
+# Run from this folder: terraform init / plan / apply / destroy
 
 terraform {
   required_version = ">= 1.10"
@@ -8,6 +9,10 @@ terraform {
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.0"
+    }
+    random = {
+      source  = "hashicorp/random" # generates the database password
+      version = "~> 3.0"
     }
   }
 
@@ -40,7 +45,7 @@ data "aws_ami" "al2023" {
   }
 }
 
-# ---------- 1. Network: one VPC, two public subnets in different AZs ----------
+# ---------- 1. Network: one VPC, two public and two private subnets in different AZs ----------
 data "aws_availability_zones" "available" {
   state = "available"
 }
@@ -89,6 +94,20 @@ resource "aws_route_table_association" "b" {
   route_table_id = aws_route_table.public.id
 }
 
+# Two private subnets for the database (RDS needs two AZs). They use the VPC's default route
+# table, which only routes inside the VPC: nothing on the internet can reach them
+resource "aws_subnet" "private_a" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.11.0/24"
+  availability_zone = data.aws_availability_zones.available.names[0]
+}
+
+resource "aws_subnet" "private_b" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.12.0/24"
+  availability_zone = data.aws_availability_zones.available.names[1]
+}
+
 # ---------- 2. Firewalls ----------
 resource "aws_security_group" "alb" {
   name        = "ai-assistant-alb"
@@ -131,6 +150,20 @@ resource "aws_security_group" "instance" {
   }
 }
 
+resource "aws_security_group" "db" {
+  name        = "ai-assistant-db"
+  description = "Database - PostgreSQL from the instances only"
+  vpc_id      = aws_vpc.main.id
+
+  ingress {
+    protocol        = "tcp"
+    from_port       = 5432
+    to_port         = 5432
+    security_groups = [aws_security_group.instance.id]
+  }
+  # No egress: the database only answers connections, it never opens its own
+}
+
 # ---------- 3. Storage: Docker images and pipeline files ----------
 resource "aws_ecr_repository" "app" {
   name         = "ai-assistant" # must match ECR_REPO in buildspec.yml
@@ -155,7 +188,7 @@ resource "aws_s3_bucket" "artifacts" {
 }
 
 # ---------- 4. Permissions (IAM roles instead of SSH keys) ----------
-# EC2 instances: pull images, read deploy bundles, shell via Session Manager
+# EC2 instances: pull images, read deploy bundles and app settings, shell via Session Manager
 resource "aws_iam_role" "instance" {
   name = "ai-assistant-instance"
   assume_role_policy = jsonencode({
@@ -178,11 +211,19 @@ resource "aws_iam_role_policy" "instance" {
   role = aws_iam_role.instance.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["s3:Get*", "s3:List*"]
-      Resource = [aws_s3_bucket.artifacts.arn, "${aws_s3_bucket.artifacts.arn}/*"]
-    }]
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["s3:Get*", "s3:List*"]
+        Resource = [aws_s3_bucket.artifacts.arn, "${aws_s3_bucket.artifacts.arn}/*"]
+      },
+      {
+        # scripts/start.sh reads every /ai-assistant/... parameter (section 5) into the container
+        Effect   = "Allow"
+        Action   = "ssm:GetParametersByPath"
+        Resource = "arn:aws:ssm:us-east-2:665651551684:parameter/ai-assistant*"
+      },
+    ]
   })
 }
 
@@ -304,7 +345,64 @@ resource "aws_iam_role_policy" "pipeline" {
   })
 }
 
-# ---------- 5. Load balancer: one fixed address in front of all instances ----------
+# ---------- 5. Database and app settings ----------
+# PostgreSQL + pgvector in the private subnets. The ingestion repo (ai-assistant-ingest) creates the
+# extension and the table (its schema.sql) and writes the rows; the app only reads them
+resource "random_password" "db" {
+  length  = 32
+  special = false # it goes inside DATABASE_URL, so letters and digits only
+}
+
+resource "aws_db_subnet_group" "db" {
+  name       = "ai-assistant"
+  subnet_ids = [aws_subnet.private_a.id, aws_subnet.private_b.id]
+}
+
+resource "aws_db_instance" "db" {
+  identifier             = "ai-assistant"
+  engine                 = "postgres"
+  engine_version         = "17"           # same major version as the local pgvector/pgvector:pg17
+  instance_class         = "db.t4g.micro" # the only size the free plan offers
+  allocated_storage      = 20
+  storage_encrypted      = true
+  db_name                = "ai_assistant"
+  username               = "app"
+  password               = random_password.db.result
+  db_subnet_group_name   = aws_db_subnet_group.db.name
+  vpc_security_group_ids = [aws_security_group.db.id]
+  publicly_accessible    = false
+  apply_immediately      = true
+  skip_final_snapshot    = true # destroy deletes the data too: run the ingestion again to refill it
+}
+
+# App settings, read by scripts/start.sh at every deploy: /ai-assistant/NAME becomes NAME in the container.
+# LLM_API_KEY is the one setting not made here: create it once by hand (SecureString), so the key
+# never lands in this file or the Terraform state, and survives a destroy
+resource "aws_ssm_parameter" "database_url" {
+  name  = "/ai-assistant/DATABASE_URL"
+  type  = "SecureString" # encrypted, because it contains the password
+  value = "postgresql://app:${random_password.db.result}@${aws_db_instance.db.address}:5432/ai_assistant?sslmode=require"
+}
+
+resource "aws_ssm_parameter" "llm_provider" {
+  name  = "/ai-assistant/LLM_PROVIDER"
+  type  = "String"
+  value = "openai" # any OpenAI-compatible API; here Gemini, through the URL below
+}
+
+resource "aws_ssm_parameter" "llm_base_url" {
+  name  = "/ai-assistant/LLM_BASE_URL"
+  type  = "String"
+  value = "https://generativelanguage.googleapis.com/v1beta/openai/"
+}
+
+resource "aws_ssm_parameter" "llm_model" {
+  name  = "/ai-assistant/LLM_MODEL"
+  type  = "String"
+  value = "gemini-3.5-flash-lite"
+}
+
+# ---------- 6. Load balancer: one fixed address in front of all instances ----------
 resource "aws_lb_target_group" "app" {
   name                 = "ai-assistant"
   vpc_id               = aws_vpc.main.id
@@ -337,11 +435,11 @@ resource "aws_lb_listener" "http" {
   }
 }
 
-# ---------- 6. Instances: launch template, auto scaling group, CPU scaling ----------
+# ---------- 7. Instances: launch template, auto scaling group, CPU scaling ----------
 resource "aws_launch_template" "app" {
   name                   = "ai-assistant"
   image_id               = data.aws_ami.al2023.id
-  instance_type          = "t3.micro"
+  instance_type          = "c7i-flex.large" # 2 vCPU, 4 GB: room for the bge-m3 model (~2-3 GB)
   vpc_security_group_ids = [aws_security_group.instance.id]
 
   iam_instance_profile {
@@ -352,10 +450,25 @@ resource "aws_launch_template" "app" {
     http_tokens = "required"
   }
 
-  # Runs once on first boot: install Docker and the CodeDeploy agent
+  # 30 GB system disk (default 8 GB): Docker images with torch, plus the downloaded model
+  block_device_mappings {
+    device_name = "/dev/xvda" # the system disk on Amazon Linux 2023
+    ebs {
+      volume_size = 30
+      volume_type = "gp3"
+    }
+  }
+
+  # Runs once on first boot: add swap, install Docker and the CodeDeploy agent
   user_data = base64encode(<<-EOT
     #!/bin/bash
     set -euxo pipefail
+    # 2 GB swap: spare memory while the model loads, so a peak doesn't get the app killed
+    dd if=/dev/zero of=/swapfile bs=1M count=2048
+    chmod 600 /swapfile
+    mkswap /swapfile
+    swapon /swapfile
+    echo '/swapfile swap swap defaults 0 0' >> /etc/fstab
     dnf install -y docker ruby wget
     systemctl enable --now docker
     cd /tmp
@@ -371,7 +484,7 @@ resource "aws_autoscaling_group" "app" {
   name                      = "ai-assistant"
   vpc_zone_identifier       = [aws_subnet.a.id, aws_subnet.b.id]
   min_size                  = 1
-  max_size                  = 4
+  max_size                  = 2
   target_group_arns         = [aws_lb_target_group.app.arn]
   health_check_type         = "EC2" # replace an instance when the machine itself fails
   health_check_grace_period = 300
@@ -407,7 +520,7 @@ resource "aws_autoscaling_policy" "cpu" {
   }
 }
 
-# ---------- 7. CodeDeploy: update the group one instance at a time ----------
+# ---------- 8. CodeDeploy: update the group one instance at a time ----------
 resource "aws_codedeploy_app" "app" {
   name             = "ai-assistant"
   compute_platform = "Server"
@@ -439,9 +552,9 @@ resource "aws_codedeploy_deployment_group" "app" {
   depends_on = [aws_iam_role_policy_attachment.codedeploy]
 }
 
-# ---------- 8. Pipeline: GitHub -> CodeBuild -> CodeDeploy -> health check from outside ----------
+# ---------- 9. Pipeline: GitHub -> CodeBuild -> CodeDeploy -> health check from outside ----------
 # A bad version: failing tests stop it in Build, so nothing is deployed;
-# a failed deploy (validate.sh or load balancer health) is rolled back by CodeDeploy (section 7)
+# a failed deploy (validate.sh or load balancer health) is rolled back by CodeDeploy (section 8)
 resource "aws_codestarconnections_connection" "github" {
   name          = "ai-assistant-github" # starts PENDING: approve it once in the console
   provider_type = "GitHub"
@@ -580,7 +693,7 @@ resource "aws_codepipeline" "app" {
   }
 }
 
-# ---------- 9. Outputs ----------
+# ---------- 10. Outputs ----------
 output "website_url" {
   value = "http://${aws_lb.app.dns_name}"
 }
@@ -588,4 +701,9 @@ output "website_url" {
 output "github_connection" {
   description = "Approve once in the console: Developer Tools > Settings > Connections"
   value       = aws_codestarconnections_connection.github.arn
+}
+
+output "database_address" {
+  description = "Private address: reachable only from inside the VPC (the ingestion reads DATABASE_URL from SSM)"
+  value       = aws_db_instance.db.address
 }
