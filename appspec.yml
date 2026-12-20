@@ -10,4 +10,4 @@ hooks:
       timeout: 300
   ValidateService:
     - location: scripts/validate.sh
-      timeout: 120
+      timeout: 660  # validate.sh waits up to 10 minutes for the model to load

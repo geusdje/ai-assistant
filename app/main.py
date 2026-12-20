@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import FastAPI
@@ -7,8 +8,17 @@ from pydantic import BaseModel, StringConstraints
 from app.chat_service import ChatService, SessionMemory
 from app.config import settings
 
-app = FastAPI(title="ai-assistant")
 service = ChatService(SessionMemory(), settings)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Runs before the server takes requests (even /health), so "healthy" means "model loaded"
+    await service.warm_up()
+    yield
+
+
+app = FastAPI(title="ai-assistant", lifespan=lifespan)
 
 
 class ChatRequest(BaseModel):

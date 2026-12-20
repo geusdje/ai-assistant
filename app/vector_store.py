@@ -3,9 +3,12 @@
 The ingestion repo (ai-assistant-ingest) writes the rows; the table is defined in its schema.sql.
 """
 import asyncio
+import logging
 
 import asyncpg
 from pgvector.asyncpg import register_vector
+
+log = logging.getLogger(__name__)
 
 # <=> is cosine distance, so 1 - distance is cosine similarity (1 = same meaning)
 SEARCH_SQL = """
@@ -31,6 +34,16 @@ class VectorStore:
         return self._pool
 
     async def search(self, vector: list[float], top_k: int) -> list[tuple[str, str, float]]:
-        pool = await self._get_pool()
-        rows = await pool.fetch(SEARCH_SQL, vector, top_k)  # register_vector turns the list into a vector
+        # A new database has nothing until the ingestion repo runs schema.sql: answer as "no documents"
+        try:
+            pool = await self._get_pool()
+            rows = await pool.fetch(SEARCH_SQL, vector, top_k)  # register_vector turns the list into a vector
+        except asyncpg.UndefinedTableError:
+            log.warning("Table 'chunks' does not exist yet: run the ingestion repo first")
+            return []
+        except ValueError as e:
+            if not str(e).startswith("unknown type:"):  # how register_vector reports a missing pgvector
+                raise
+            log.warning("pgvector extension is not installed yet: run the ingestion repo first")
+            return []
         return [(row["content"], row["source"], float(row["score"])) for row in rows]

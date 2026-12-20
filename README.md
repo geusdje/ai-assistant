@@ -65,8 +65,9 @@ Every push to `main` runs the `ai-assistant-pipeline` pipeline:
    (same environment as the production image), then builds the image and pushes it to ECR
    as `ai-assistant:<commit>`.
 3. **Deploy** – CodeDeploy runs `appspec.yml` on the Auto Scaling Group, one instance at a time:
-   `scripts/stop.sh` → `scripts/start.sh` (pull and run the image) → `scripts/validate.sh`
-   (health check; a failure rolls the deployment back). Once every instance is done, CodeBuild
+   `scripts/stop.sh` → `scripts/start.sh` (pull the image, read the app settings from SSM Parameter
+   Store `/ai-assistant/*`, run it) → `scripts/validate.sh` (health check, up to 10 minutes while the
+   embedding model loads; a failure rolls the deployment back). Once every instance is done, CodeBuild
    runs `tests/smoke` against the site from outside through the load balancer, the same path a
    user takes (run it yourself with `WEBSITE_URL=http://<address> python -m pytest -q tests/smoke`).
 

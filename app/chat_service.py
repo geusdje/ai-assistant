@@ -55,6 +55,11 @@ class ChatService:
         self.embedder = build_embedder(settings)  # cheap: a local model only loads on first use
         self.store = VectorStore(settings.database_url) if settings.database_url else None
 
+    async def warm_up(self) -> None:
+        """Load the local embedding model now, so the first question doesn't wait 1-3 minutes for it."""
+        if self.store is not None and self.settings.embedding_mode == "local":
+            await self.embedder.embed(["warm up"])
+
     @property
     def llm(self):
         if self._llm is None:
