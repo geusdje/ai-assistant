@@ -39,9 +39,9 @@ The provider is chosen by configuration only (copy `.env.example` to `.env`):
 | Setting        | Third-party API            | Own vLLM machine                    |
 |----------------|----------------------------|-------------------------------------|
 | `LLM_PROVIDER` | `openai`                   | `vllm`                              |
-| `LLM_BASE_URL` | –                          | `http://<vllm host>:8001/v1`        |
-| `LLM_MODEL`    | OpenAI model name          | model vLLM serves                   |
-| `LLM_API_KEY`  | OpenAI key                 | the machine's `VLLM_API_KEY`        |
+| `LLM_BASE_URL` | – for OpenAI; the provider's OpenAI-compatible URL otherwise (e.g. Gemini) | `http://<vllm host>:8001/v1` |
+| `LLM_MODEL`    | the provider's model name  | model vLLM serves                   |
+| `LLM_API_KEY`  | the provider's key         | the machine's `VLLM_API_KEY`        |
 
 ## Retrieval (RAG)
 

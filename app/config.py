@@ -8,10 +8,10 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # LLM: "openai" = third-party API, "vllm" = our own vLLM machine
+    # LLM: "openai" = third-party OpenAI-compatible API (OpenAI, Gemini...), "vllm" = our own vLLM machine
     llm_provider: Literal["openai", "vllm"] = "openai"
-    llm_base_url: str | None = None  # required for vllm, e.g. http://10.0.1.25:8000/v1
-    llm_model: str | None = None     # OpenAI model name, or the model vLLM serves
+    llm_base_url: str | None = None  # vllm: required, e.g. http://10.0.1.25:8000/v1; openai: empty = OpenAI
+    llm_model: str | None = None     # the API's model name, or the model vLLM serves
     llm_api_key: str | None = None   # required for openai; vllm only if started with --api-key
 
     # Embedding: "local" = load bge-m3 inside this server, "remote" = call a TEI service

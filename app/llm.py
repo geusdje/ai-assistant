@@ -40,6 +40,8 @@ def build_llm(settings: Settings) -> ChatOpenAI:
         return ChatOpenAI(base_url=settings.llm_base_url, model=settings.llm_model,
                           api_key=settings.llm_api_key or "none")
 
+    # Third-party API: OpenAI itself when LLM_BASE_URL is empty, or any OpenAI-compatible one (e.g. Gemini)
     if not settings.llm_api_key:
         raise ValueError("LLM_PROVIDER=openai needs LLM_API_KEY")
-    return ChatOpenAI(model=settings.llm_model, api_key=settings.llm_api_key)
+    return ChatOpenAI(model=settings.llm_model, api_key=settings.llm_api_key,
+                      base_url=settings.llm_base_url)
