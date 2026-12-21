@@ -3,8 +3,8 @@ output "website_url" {
 }
 
 output "github_connection" {
-  description = "Approve once in the console: Developer Tools > Settings > Connections"
-  value       = aws_codestarconnections_connection.github.arn
+  description = "Made once by hand and kept across destroys: Developer Tools > Settings > Connections"
+  value       = data.aws_codestarconnections_connection.github.arn
 }
 
 output "database_address" {

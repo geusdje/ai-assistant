@@ -114,7 +114,7 @@ resource "aws_iam_role_policy" "pipeline" {
       {
         Effect   = "Allow"
         Action   = ["codestar-connections:UseConnection", "codeconnections:UseConnection"]
-        Resource = aws_codestarconnections_connection.github.arn
+        Resource = data.aws_codestarconnections_connection.github.arn
       },
       {
         Effect   = "Allow"
@@ -174,9 +174,12 @@ resource "aws_codedeploy_deployment_group" "app" {
 
 # A bad version: failing tests stop it in Build, so nothing is deployed;
 # a failed deploy (validate.sh or load balancer health) is rolled back by CodeDeploy (section above)
-resource "aws_codestarconnections_connection" "github" {
-  name          = "ai-assistant-github" # starts PENDING: approve it once in the console
-  provider_type = "GitHub"
+#
+# The GitHub connection is made once by hand and kept outside this configuration, so a destroy
+# doesn't delete it: a new pipeline only reacts to pushes if its connection is already approved
+# (Developer Tools > Settings > Connections > Create connection, GitHub, name ai-assistant-github)
+data "aws_codestarconnections_connection" "github" {
+  name = "ai-assistant-github"
 }
 
 resource "aws_codebuild_project" "app" {
@@ -260,7 +263,7 @@ resource "aws_codepipeline" "app" {
       version          = "1"
       output_artifacts = ["Source"]
       configuration = {
-        ConnectionArn    = aws_codestarconnections_connection.github.arn
+        ConnectionArn    = data.aws_codestarconnections_connection.github.arn
         FullRepositoryId = "geusdje/ai-assistant"
         BranchName       = "main"
       }

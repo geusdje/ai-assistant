@@ -95,12 +95,13 @@ cd infra
 terraform init      # first time only
 terraform plan      # preview changes
 terraform apply     # create or update
-terraform destroy   # delete everything
+terraform destroy   # delete everything (except the two things made by hand, below)
 ```
 
-After the first apply, approve the GitHub connection once
-(Developer Tools → Settings → Connections → `ai-assistant-github` → Update pending connection),
-then click **Release change** on the pipeline. From then on every push to `main` deploys.
+The GitHub connection `ai-assistant-github` is made by hand once and kept: Terraform only looks it
+up by name, so `destroy` leaves it in place and it never has to be approved again. (A pipeline created
+with a connection that isn't approved yet doesn't react to pushes.) To make it in a new account:
+Developer Tools → Settings → Connections → Create connection → GitHub, name `ai-assistant-github`.
 
 The LLM key is the one setting Terraform doesn't create (so it never enters the state and survives a
 destroy): create it once in Systems Manager → Parameter Store as `/ai-assistant/LLM_API_KEY`,
