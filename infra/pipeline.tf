@@ -253,6 +253,19 @@ resource "aws_codepipeline" "app" {
     location = aws_s3_bucket.artifacts.bucket
   }
 
+  # Start on every push to main (works only if the connection was approved before the pipeline was made)
+  trigger {
+    provider_type = "CodeStarSourceConnection"
+    git_configuration {
+      source_action_name = "GitHub" # the Source action below
+      push {
+        branches {
+          includes = ["main"]
+        }
+      }
+    }
+  }
+
   stage {
     name = "Source"
     action {
