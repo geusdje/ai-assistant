@@ -176,10 +176,11 @@ resource "aws_codedeploy_deployment_group" "app" {
 # a failed deploy (validate.sh or load balancer health) is rolled back by CodeDeploy (section above)
 #
 # The GitHub connection is made once by hand and kept outside this configuration, so a destroy
-# doesn't delete it: a new pipeline only reacts to pushes if its connection is already approved
-# (Developer Tools > Settings > Connections > Create connection, GitHub, name ai-assistant-github)
+# doesn't delete it: a new pipeline only reacts to pushes if its connection is already approved.
+# Developer Tools > Settings > Connections > Create connection, GitHub, name ai-assistant; in the
+# GitHub step install the "AWS Connector for GitHub" app on the repo: it is what sends push events
 data "aws_codestarconnections_connection" "github" {
-  name = "ai-assistant-github"
+  name = "ai-assistant"
 }
 
 resource "aws_codebuild_project" "app" {
